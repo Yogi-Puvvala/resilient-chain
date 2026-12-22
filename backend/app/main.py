@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import Literal
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+from .accounts import router as accounts
 from .live import router, error
 from fastapi.exceptions import RequestValidationError
 from .scenarios import Summary, catalog
@@ -34,6 +35,7 @@ def scenarios() -> dict[str, list[Summary]]:
 
 
 app.include_router(router)
+app.include_router(accounts)
 
 
 @app.exception_handler(RequestValidationError)

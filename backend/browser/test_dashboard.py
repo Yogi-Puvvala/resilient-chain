@@ -239,3 +239,19 @@ def test_independent_demos(browser):
     finally:
         p.close()
         other.close()
+
+@pytest.mark.skipif(bool(os.getenv("RC_TEST_URL")), reason="isolated local database")
+def test_private_runs(page, tmp_path, monkeypatch):
+    monkeypatch.setenv("RC_DB", str(tmp_path/"browser.db"))
+    page.get_by_label("Negotiation strategy").select_option("early")
+    expect(page.get_by_label("Negotiation strategy")).to_have_value("early")
+    click(page,"Start")
+    complete(page)
+    click(page,"Sign in")
+    page.get_by_label("Username").fill("demo-user")
+    page.get_by_label("Password").fill("sample browser password")
+    click(page,"Create account")
+    click(page,"Save current run")
+    expect(page.locator(".account article")).to_contain_text("Early")
+    click(page,"Sign out")
+    expect(page.get_by_label("Username")).to_be_visible()

@@ -123,7 +123,10 @@ function Brief({d,busy,crisis,compare}:{d:Data,busy:string,crisis:()=>void,compa
   </section>
 }
 
+import {Account} from "./Account"
+
 function App(){
+  const [strategy,choose]=useState("linear")
   const [scenarios,setScenarios]=useState<Scenario[]>([])
   const [d,set]=useState<Data>(), [tab,go]=useState(0), [busy,mark]=useState('')
   const [error,fail]=useState(''), [speed,pace]=useState(10)
@@ -137,7 +140,7 @@ function App(){
         const [rows,preview]=await Promise.all([catalog(),client.demo()])
         setScenarios(rows); set(preview)
       }else if(action==='open'){
-        autoCompare.current=false; set(await client.open(fields.id)); go(0)
+        autoCompare.current=false; set(await client.open(fields.id,fields.strategy??strategy)); choose(fields.strategy??strategy); go(0)
       }else if(action==='refresh') set(await client.refresh())
       else if(action==='replay'){
         autoCompare.current=false
@@ -176,7 +179,7 @@ function App(){
     <header><div className="wrap top">
       <div className="brand"><span><Layers/></span>Resilient<span>Chain</span></div>
       <nav>{tabs.map((t,i)=>{const I=icons[i];return <button key={t} aria-current={i===tab?'page':undefined} onClick={()=>go(i)}><I/>{t}</button>})}</nav>
-      <div className="online"><i/>{error?'Check session':d?'API online':'Connecting'}</div>
+      <Account client={client} ready={status==="COMPLETED"&&!busy}/><div className="online"><i/>{error?'Check session':d?'API online':'Connecting'}</div>
     </div></header>
     <main className="wrap">
       {error&&<section role="alert">{error} <button onClick={()=>run(d?'refresh':'init')}>Retry</button>
@@ -192,6 +195,10 @@ function App(){
             <button className="primary" disabled={!!busy||!!error} onClick={async()=>{await run(action)}}><Icon/>{label(action)}</button>
             <button disabled={!!busy||status!=='PAUSED'} title="Pause to advance one event" onClick={()=>run('step',{max_events:1})}><StepForward/>Step</button>
             <button aria-label="Reset" title="Reset" disabled={!!busy} onClick={()=>run('reset')}><RotateCcw/></button>
+            <select aria-label="Negotiation strategy" title="Changing concession timing starts a new session" disabled={!!busy||running} value={strategy}
+              onChange={e=>run("open",{id:d.state.scenario_id,strategy:e.target.value})}>
+              <option value="linear">Linear concessions</option><option value="early">Concede early</option><option value="late">Concede late</option>
+            </select>
             <select aria-label="Playback speed" value={speed} onChange={e=>pace(+e.target.value)}>
               <option value={1}>Slow</option><option value={10}>1×</option><option value={50}>Fast</option>
             </select>

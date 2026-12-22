@@ -157,3 +157,9 @@ footer span{display:block}
 .node{height:92px;padding:6px;max-width:136px;gap:2px}
 .company{font-size:11px;color:#374d60;font-weight:600;line-height:1.25}
 @media(max-width:650px){.node{height:74px}.company{display:none}.brief{padding:14px}.brief button{width:100%}}
+.account{width:min(440px,94vw);max-height:85vh;border:1px solid var(--line);border-radius:16px;padding:22px;color:inherit}
+.account::backdrop{background:#10263888}
+.account input{display:block;width:100%;padding:11px;border:1px solid #b6c6d6;border-radius:8px;margin:5px 0 15px;font:inherit}
+.account article{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.account small{display:block;margin:3px 0}
+@media(max-width:750px){.top{gap:8px;flex-wrap:wrap}.online{display:none}}

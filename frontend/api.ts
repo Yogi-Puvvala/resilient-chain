@@ -49,8 +49,22 @@ export class Client {
     this.data=snapshot as Data
     return snapshot as Data
   }
-  async open(id:string){
-    const initial=await request('simulations','',{scenario_id:id})
+  private accountToken=""
+  async account(action:string,body?:object){
+    const path=action==="save"?"runs/"+this.data!.state.simulation_id:action
+    const result=await fetch("/api/v1/accounts/"+path,{
+      method:body?"POST":"GET",body:JSON.stringify(body),
+      headers:{"Content-Type":"application/json","X-Account":this.accountToken,
+        ...(action==="save"?{Authorization:"Bearer "+this.token}:{})}
+    })
+    const data=await result.json()
+    if(!result.ok)throw new Error(typeof data.detail==="string"?data.detail:"Check your credentials and try again.")
+    if(data.token)this.accountToken=data.token
+    if(action==="logout")this.accountToken=""
+    return data
+  }
+  async open(id:string,strategy:string){
+    const initial=await request('simulations','',{scenario_id:id,config:{strategy}})
     this.close()
     this.token=initial.session_token
     this.url='simulations/'+initial.simulation_id

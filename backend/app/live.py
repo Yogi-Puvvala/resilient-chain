@@ -23,6 +23,9 @@ registry = RLock()
 solver_slots = BoundedSemaphore(2)
 
 
+strategies = {"linear": 1.0, "early": 0.5, "late": 2.0}
+
+
 class Create(BaseModel):
     model_config = ConfigDict(extra="forbid",strict=True)
     scenario_id: str
@@ -251,6 +254,9 @@ def create(body:Create):
     except ValueError:
         return error(404,"UNKNOWN_SCENARIO")
     for k,v in body.config.items():
+        if k == "strategy" and isinstance(v, str) and v in strategies:
+            scene.config["beta"] = strategies[v]
+            continue
         if k=="recovery_mode" and v=="targeted":
             continue
         if type(v)!=int or not 1<=v<={"max_negotiation_rounds":10,"max_recovery_passes":5}.get(k,0):

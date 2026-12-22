@@ -16,6 +16,8 @@ RUN python -m pip install --no-cache-dir -r requirements.txt && python -m pip ch
 COPY backend/app ./app
 COPY fixtures/scenarios.json /srv/fixtures/scenarios.json
 COPY --from=ui /build/dist /srv/frontend/dist
+ENV HOME=/data
+RUN mkdir -p /data && chown 10001:10001 /data
 USER 10001:10001
 RUN python -m app.preflight
 EXPOSE 8000
