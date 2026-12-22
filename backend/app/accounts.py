@@ -8,6 +8,8 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+import psycopg
+from psycopg.rows import dict_row
 from fastapi import Request, APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field, SecretStr
 
@@ -22,34 +24,53 @@ class Credentials(BaseModel):
     password: SecretStr = Field(min_length=12, max_length=128)
 
 
+_schema_lock = threading.Lock()
+_initialized = None
+
+
+class Postgres:
+    def __init__(self, connection):
+        self.connection = connection
+
+    def execute(self, sql, args=()):
+        return self.connection.execute(sql.replace("?", "%s"), args)
+
+
 @contextmanager
 def database():
+    global _initialized
     path = os.getenv("RC_DB")
-    if not path and os.getenv("RENDER"):
+    url = None if path else os.getenv("RC_DATABASE_URL")
+    if not (url or path) and os.getenv("RENDER"):
         raise HTTPException(503, "Account storage is not configured on this host.")
-    path = Path(path or Path.home() / ".resilientchain/accounts.sqlite3")
     try:
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        db = sqlite3.connect(path)
-        db.row_factory = sqlite3.Row
+        if url:
+            db = psycopg.connect(url, row_factory=dict_row, connect_timeout=10,
+                                 prepare_threshold=None, sslmode="require")
+        else:
+            path = Path(path or Path.home() / ".resilientchain/accounts.sqlite3")
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            db = sqlite3.connect(path)
+            db.row_factory = sqlite3.Row
         try:
             with db:
-                db.executescript("""
-                    CREATE TABLE IF NOT EXISTS users(
-                        name TEXT PRIMARY KEY, salt BLOB, digest BLOB);
-                    CREATE TABLE IF NOT EXISTS sessions(
-                        digest BLOB PRIMARY KEY, owner TEXT, expires INTEGER);
-                    CREATE TABLE IF NOT EXISTS runs(
-                        owner TEXT, simulation TEXT, revision INTEGER, scenario TEXT,
-                        strategy TEXT, units INTEGER, demand INTEGER, cost INTEGER,
-                        rounds REAL, saved INTEGER, PRIMARY KEY(owner,simulation,revision));
-                """)
-                yield db
+                with _schema_lock:
+                    if _initialized != (url or path):
+                        db.execute("""CREATE TABLE IF NOT EXISTS users(
+                            name TEXT PRIMARY KEY, salt BYTEA, digest BYTEA)""")
+                        db.execute("""CREATE TABLE IF NOT EXISTS sessions(
+                            digest BYTEA PRIMARY KEY, owner TEXT, expires BIGINT)""")
+                        db.execute("""CREATE TABLE IF NOT EXISTS runs(
+                            owner TEXT, simulation TEXT, revision INTEGER, scenario TEXT,
+                            strategy TEXT, units INTEGER, demand INTEGER, cost BIGINT,
+                            rounds REAL, saved BIGINT, PRIMARY KEY(owner,simulation,revision))""")
+                        db.commit()
+                        _initialized = url or path
+                yield Postgres(db) if url else db
         finally:
             db.close()
-    except (sqlite3.Error, OSError) as exc:
+    except (sqlite3.Error, psycopg.Error, OSError) as exc:
         raise HTTPException(503, "Account storage unavailable.") from exc
-
 
 def fingerprint(token):
     return hashlib.sha256(token.encode()).digest()
@@ -81,7 +102,7 @@ def throttle(request):
 
 @router.get("/availability")
 def availability():
-    return {"enabled": bool(os.getenv("RC_DB") or not os.getenv("RENDER"))}
+    return {"enabled": bool(os.getenv("RC_DB") or os.getenv("RC_DATABASE_URL") or not os.getenv("RENDER"))}
 
 
 def access(body, register):
@@ -97,7 +118,7 @@ def access(body, register):
         finally:
             slots.release()
         if register:
-            if not db.execute("INSERT OR IGNORE INTO users VALUES(?,?,?)",
+            if not db.execute("INSERT INTO users VALUES(?,?,?) ON CONFLICT DO NOTHING",
                               (name, salt, digest)).rowcount:
                 raise HTTPException(409, "Username unavailable.")
         elif not row or not secrets.compare_digest(row["digest"], digest):
@@ -133,7 +154,7 @@ def history(x_account: str = Header("")):
     with database() as db:
         return [dict(row) for row in db.execute(
             """SELECT scenario,strategy,units,demand,cost,rounds,saved,revision
-               FROM runs WHERE owner=? ORDER BY saved DESC,rowid DESC LIMIT 50""",
+               FROM runs WHERE owner=? ORDER BY saved DESC,revision DESC,simulation DESC LIMIT 50""",
             (owner(db, x_account),))]
 
 
@@ -149,7 +170,7 @@ def save(sid: str, authorization: str = Header(""), x_account: str = Header(""))
                 raise HTTPException(409, "Finish the run before saving.")
             metrics = session.metrics()
             strategy = next(k for k,v in strategies.items() if v == session.base.config["beta"])
-            db.execute("INSERT OR IGNORE INTO runs VALUES(?,?,?,?,?,?,?,?,?,?)",
+            db.execute("INSERT INTO runs VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
                        (user, sid, session.revision, session.base.scenario_id, strategy,
                         metrics["planned_fulfillment_units"], metrics["demand_units"],
                         metrics["total_system_cost_paise"], metrics["average_rounds"], int(time.time())))
