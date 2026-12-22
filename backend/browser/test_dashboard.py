@@ -12,6 +12,15 @@ from app.main import app
 
 @pytest.fixture(scope="module")
 def browser():
+    target = os.getenv("RC_TEST_URL")
+    if target:
+        with sync_playwright() as pw:
+            chrome = pw.chromium.launch(channel=os.getenv("BROWSER_CHANNEL","chrome"),headless=True)
+            try:
+                yield chrome, target.rstrip("/")+"/"
+            finally:
+                chrome.close()
+        return
     with socket.socket() as sock, sync_playwright() as pw:
         sock.bind(("127.0.0.1",0))
         server=uvicorn.Server(uvicorn.Config(app,log_level="error"))

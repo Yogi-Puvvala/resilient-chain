@@ -1,7 +1,8 @@
 """Session boundary. Publish one trace event at a time, with atomic bundle visibility."""
+import json
 from copy import deepcopy
 from secrets import compare_digest, token_urlsafe
-from threading import RLock
+from threading import BoundedSemaphore, RLock
 from time import monotonic
 from typing import Literal
 
@@ -19,6 +20,7 @@ from .scenarios import load
 router = APIRouter(prefix="/api/v1/simulations")
 sessions = {}
 registry = RLock()
+solver_slots = BoundedSemaphore(2)
 
 
 class Create(BaseModel):
@@ -140,13 +142,48 @@ class Session:
     def capture(self, name):
         self.history.append(dict(name=name,revision=self.revision,metrics=self.metrics()))
 
+    def negotiations(self):
+        """Project public decisions up to the cursor, including atomic commits."""
+        rows = {}
+        transitions = {"OFFER_ACCEPTED":"ACCEPTED", "OFFER_REJECTED":"REJECTED",
+                       "NEGOTIATION_EXPIRED":"EXPIRED"}
+        failed = set()
+        for event in self.ledger._events[:self.cursor]:
+            kind = event["type"]
+            if kind == "BUNDLE_REJECTED":
+                failed.add(event["correlation_id"])
+            nid = event["negotiation_id"]
+            if not nid:
+                continue
+            p = event["payload"]
+            if kind == "REQUEST_CREATED":
+                rows[nid] = dict(negotiation_id=nid, bundle_id=event["correlation_id"],
+                    buyer_id=p["buyer_id"], seller_id=p["seller_id"],
+                    agreement_type=p["agreement_type"], status="OPEN", round=0,
+                    max_rounds=self.ledger.rules.max_negotiation_rounds,
+                    current_offer_id=None, fallback_invoked=False)
+            elif kind in ("OFFER_CREATED", "COUNTER_OFFER_CREATED"):
+                rows[nid].update(round=p["round"], current_offer_id=p["offer_id"])
+            elif kind in transitions:
+                rows[nid]["status"] = transitions[kind]
+            elif kind == "FALLBACK_TRIGGERED":
+                rows[nid]["fallback_invoked"] = True
+        published = self.staged or vars(self.ledger)
+        for a in published["_agreements"].values():
+            rows[a.negotiation_id]["status"] = "COMMITTED"
+        for row in rows.values():
+            if row["bundle_id"] in failed and row["status"] in ("OPEN","ACCEPTED"):
+                row["status"] = "FAILED"
+        return list(rows.values())
+
     def mutate(self, action, cmd):
+        signature = (action, json.dumps(cmd.model_dump(exclude_unset=True),sort_keys=True))
+        if cmd.command_id in self.cache:
+            old,result = self.cache[cmd.command_id]
+            return result if old==signature else error(409,"COMMAND_CONFLICT")
         fields = cmd.model_fields_set - {"command_id","expected_revision"}
         if fields - {"benchmark":{"snapshot"},"step":{"max_events"},"disruptions":{"disruptions"}}.get(action,set()):
             return error(422,"INVALID_COMMAND")
-        if cmd.command_id in self.cache:
-            old,result = self.cache[cmd.command_id]
-            return result if old==(action,cmd) else error(409,"COMMAND_CONFLICT")
         if cmd.expected_revision != self.revision:
             return error(409,"STALE_REVISION")
         if len(self.cache)>=10000:
@@ -154,9 +191,14 @@ class Session:
         if action=="benchmark":
             if "snapshot" not in fields:
                 return error(422,"INVALID_SNAPSHOT")
-            result = benchmark(self.ledger._scene,self.ledger.simulation_id,self.revision)
+            if not solver_slots.acquire(blocking=False):
+                return error(429,"SOLVER_BUSY")
+            try:
+                result = benchmark(self.ledger._scene,self.ledger.simulation_id,self.revision)
+            finally:
+                solver_slots.release()
             self.latest_benchmark = result
-            self.cache[cmd.command_id]=((action,cmd),result)
+            self.cache[cmd.command_id]=(signature,result)
             return result
         started = monotonic()
         extra = {}
@@ -198,7 +240,7 @@ class Session:
         if action=="step" and self.status=="COMPLETED":
             self.capture("INITIAL_PLAN" if self.phase=="INITIAL" else "AFTER_RECOVERY")
         result=self.state() | extra
-        self.cache[cmd.command_id]=((action,cmd),result)
+        self.cache[cmd.command_id]=(signature,result)
         return result
 
 
@@ -272,6 +314,8 @@ def read(sid:str,view:str="",after:int=Query(0,ge=0),limit:int=Query(100,ge=1,le
             events=l._events[start:min(s.cursor,start+limit)]
             return dict(events=events,next_cursor=events[-1]["sequence"] if events else after,
                         has_more=start+limit<s.cursor)
+        if view=="negotiations":
+            return dict(revision=s.revision, negotiations=s.negotiations())
         if view=="agreements":
             source=s.staged or vars(l)
             return dict(revision=s.revision,agreements=list(source["_agreements"].values()),
