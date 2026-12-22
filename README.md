@@ -1,4 +1,4 @@
-# ResilientChain · Milestone D
+# ResilientChain · Milestone E
 
 Tested with Python 3.14, Node 24 and pnpm 11 on Windows. From the repository root in PowerShell run
 
@@ -18,7 +18,28 @@ Set-Location ../backend
 & $py -m uvicorn app.main:app --workers 1
 ```
 
-Open http://127.0.0.1:8000/ for the read-only React catalog. Check /api/v1/health and /api/v1/scenarios. Build before starting FastAPI. Never serve the repository root.
+Open http://127.0.0.1:8000/ for the interactive React dashboard. Check /api/v1/health and /api/v1/scenarios. Build before starting FastAPI. Never serve the repository root.
+
+## Judge workflow
+
+1. Start Normal operations. Pause to advance one event with Step, then resume. Slow publishes one event at a time, 1× publishes ten and Fast publishes up to fifty. Requests are serialized.
+2. Select an agent to inspect available, held and committed units. Open Negotiations to filter history and follow causes. Open Agreements for the three linked terms per bundle.
+3. Once planning finishes, run Benchmark. In Disruption lab choose Combined shock and apply the batch. S1 stock becomes 30 and L1 capacity becomes 60. The engine automatically negotiates replacements. For a live interruption apply the batch while paused.
+4. Review Plan history and run Benchmark again. A revision change invalidates the previous comparison. N/A indicates an undefined metric. All quantities represent planned units.
+5. Change the scenario to Incompatible reservations and use Fast playback to inspect fallback. Choosing a scenario or reloading opens a new isolated session. Supplier shortage, combined shock and demand surge open with their batch editor preset. Apply the batch explicitly after starting. Reset restores the selected fixture.
+
+The app uses same-origin API calls. Session tokens stay in memory. Retry refreshes server state before continuing, so inspect the revision before repeating an interrupted manual command. Use localhost or HTTPS for browser command IDs.
+
+## Browser regression tests
+
+After the production build, from backend with the Python environment above and Chrome installed, run
+
+```powershell
+& $py -m pip install -r browser/requirements.txt
+& $py -m pytest -q tests browser
+```
+
+The browser suite starts its own loopback server and isolated headless Chrome. Set BROWSER_CHANNEL to msedge for Edge. The tests use live FastAPI sessions and CBC, including a deliberately aborted step to verify error recovery. Set RC_SHOTS to an existing directory for optional screenshots. The default pytest command runs only the Python regression and integration suite.
 
 ## QA
 
@@ -50,11 +71,11 @@ The CLI applies demo_shock only with --shock. Read snapshots for initial, before
 
 Use POST /api/v1/simulations with {"scenario_id":"normal"} and keep the returned session_token private. Send Authorization Bearer credentials per docs/CONTRACTS.md on the session URL. POST start, pause, resume, step, disruptions and reset with a fresh command_id and expected_revision. GET the session, agents, agreements and events. A step publishes up to max_events records. Pending includes the queued generator continuation. Internally one attempt is computed ahead. The first commit event publishes all three agreements atomically. Interruption discards unpublished work and releases exposed holds. A disruption can close the remaining notifications for an already committed transaction before applying the batch. Reset advances the event cursor.
 
-For an executable API example see test_live in backend/tests/test_c.py. It injects S1 and L1 changes during paused work, retries commands, verifies pagination, and checks reservation conservation. No browser controls yet.
+For an executable API example see test_live in backend/tests/test_c.py. It injects S1 and L1 changes during paused work, retries commands, verifies pagination, and checks reservation conservation.
 
 Recovery validates the entire batch, checks promised dates and prioritizes oversubscribed resources shared by fewer bundles, newest first within a resource. Each unsupported bundle loses all three agreements. Fixed-price deals survive cost changes. Replacement negotiations target outstanding demand and retain valid commitments. A failed primary bundle attempt records fallback once against its last negotiation, tries a smaller quantity when allowed and searches other paths. Episode fallback percentage divides distinct triggered primary sessions by all terminal bilateral sessions including retries, or null without negotiations. The planner caps passes at five, pair attempts at two per pass and episode events at 5000. It can leave feasible demand unserved.
 
-The in-memory service requires one worker. Sessions expire after one idle hour or a restart. This development build caps sessions at 64 and commands at 10000 per session. Dashboard integration and deployment are pending.
+The in-memory service requires one worker. Sessions expire after one idle hour or a restart. This development build caps sessions at 64 and commands at 10000 per session. Public deployment is pending.
 
 ## Independent CBC comparison
 

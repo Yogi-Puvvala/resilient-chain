@@ -1,1 +1,1 @@
-{"private":true,"scripts":{"build":"tsc --noEmit --jsx react-jsx --module esnext --moduleResolution bundler --target es2022 main.tsx && vite build"},"dependencies":{"react":"^19","react-dom":"^19"},"devDependencies":{"typescript":"^5.9","@types/react":"^19","@types/react-dom":"^19","vite":"^7"}}
+{"private":true,"scripts":{"build":"tsc && vite build"},"dependencies":{"lucide-react":"0.577.0","react":"^19","react-dom":"^19"},"devDependencies":{"@types/react":"^19","@types/react-dom":"^19","typescript":"^5.9","vite":"^7"}}
