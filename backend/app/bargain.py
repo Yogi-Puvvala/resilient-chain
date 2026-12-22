@@ -1,4 +1,4 @@
-"""One material negotiation. Yield public messages at decision boundaries."""
+"""One bilateral negotiation. Yield public messages at decision boundaries."""
 from typing import Literal
 from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, NonNegativeInt
@@ -16,7 +16,7 @@ class Request(Record):
     quantity: PositiveInt
     earliest_day: NonNegativeInt
     latest_day: NonNegativeInt
-    agreement_type: Literal["MATERIAL"] = "MATERIAL"
+    agreement_type: Literal["MATERIAL", "PRODUCT", "TRANSPORT"] = "MATERIAL"
 
 
 class Terms(Record):
@@ -29,7 +29,7 @@ class Offer(Terms):
     negotiation_id: str
     buyer_id: str
     seller_id: str
-    agreement_type: Literal["MATERIAL"]
+    agreement_type: Literal["MATERIAL", "PRODUCT", "TRANSPORT"]
     sender_id: str
     receiver_id: str
     offer_id: str
@@ -45,24 +45,46 @@ class Rules(Record):
 
 
 class Policy:
-    def __init__(self, agent: Agent, weights, rules: Rules, old_quantity=None):
-        if agent.role not in (Role.SUPPLIER, Role.MANUFACTURER):
-            raise ValueError("Invalid material participant")
+    def __init__(self, agent: Agent, weights, rules: Rules, old_quantity=None,
+                 *, kind="MATERIAL"):
+        roles = {"MATERIAL": (Role.SUPPLIER, Role.MANUFACTURER),
+                 "PRODUCT": (Role.MANUFACTURER, Role.RETAILER),
+                 "TRANSPORT": (Role.LOGISTICS, Role.MANUFACTURER)}
+        if agent.role not in roles[kind]:
+            raise ValueError("Invalid participant")
         if len(weights) != 4 or min(weights) < 0 or abs(sum(weights)-1) > 1e-10:
             raise ValueError("Invalid weights")
-        self.id = agent.agent_id
-        self.selling = agent.role == Role.SUPPLIER
+        self.id, self.kind = agent.agent_id, kind
+        self.selling = agent.role == roles[kind][0]
         self.weights, self.rules, self.old = weights, rules, old_quantity
-        if self.selling:
-            self.limit = max(agent.sell_min_paise, agent.unit_cost_paise)
-            self.target = max(self.limit, agent.sell_target_paise)
+        self.ready = 0
+        self.deadline = None
+        self.budget = None
+        if agent.role == Role.SUPPLIER:
             self.capacity, self.ready = agent.stock_units, agent.lead_time_days
-            self.budget = None
+        elif agent.role == Role.LOGISTICS:
+            self.capacity, self.ready = agent.transport_capacity_units, agent.transit_days
+        elif agent.role == Role.MANUFACTURER:
+            self.capacity = agent.production_capacity_units
         else:
-            self.limit = agent.material_buy_max_paise
-            self.target = min(self.limit, agent.material_buy_target_paise)
-            self.capacity, self.ready = agent.production_capacity_units, 0
+            self.capacity, self.deadline = agent.demand_units, agent.deadline_days
+
+        if self.selling:
+            cost = agent.unit_cost_paise if kind != "PRODUCT" else (
+                agent.unit_conversion_cost_paise + agent.min_margin_paise
+                + agent.material_buy_target_paise + agent.transport_buy_target_paise)
+            self.limit = max(agent.sell_min_paise, cost)
+            self.target = max(self.limit, agent.sell_target_paise)
+        elif kind == "PRODUCT":
+            self.limit, self.target = agent.buy_max_paise, agent.buy_target_paise
+            self.budget = agent.purchase_budget_paise
+        elif kind == "TRANSPORT":
+            self.limit, self.target = agent.transport_buy_max_paise, agent.transport_buy_target_paise
+        else:
+            self.limit, self.target = agent.material_buy_max_paise, agent.material_buy_target_paise
             self.budget = agent.procurement_budget_paise
+        if not self.selling:
+            self.target = min(self.target, self.limit)
 
     def schedule(self, r):
         cfg = self.rules
@@ -76,7 +98,7 @@ class Policy:
         ideal = max(req.earliest_day, self.ready)
         if q > min(self.capacity, req.quantity):
             return None, "CAPACITY_UNAVAILABLE"
-        if not ideal <= day <= req.latest_day:
+        if not ideal <= day <= req.latest_day or (self.deadline is not None and day > self.deadline):
             return None, "DEADLINE_INFEASIBLE"
         if (p < self.limit if self.selling else p > self.limit):
             return None, "PRICE_UNACCEPTABLE"
@@ -123,6 +145,8 @@ class Message(Record):
 def negotiate(req: Request, seller: Policy, buyer: Policy):
     if (seller.id, buyer.id) != (req.seller_id, req.buyer_id) or not seller.selling or buyer.selling:
         raise ValueError("Participant mismatch")
+    if seller.kind != req.agreement_type or buyer.kind != req.agreement_type:
+        raise ValueError("Agreement mismatch")
     n = seller.rules.max_negotiation_rounds
     if buyer.rules.max_negotiation_rounds != n:
         raise ValueError("Round limits disagree")
