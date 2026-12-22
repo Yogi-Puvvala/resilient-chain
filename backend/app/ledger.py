@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from threading import RLock
 from uuid import uuid4
 
-from .bargain import Policy, Request, Rules, negotiate
+from .bargain import Terms, Policy, Request, Rules, negotiate
 
 
 @dataclass(frozen=True)
@@ -80,6 +80,7 @@ class Ledger:
         self._bundles = {}
         self._agreements = {}
         self._reservations = {}
+        self._utilities = {}
         self._events = []
         self.offset = 0
         self.cause = None
@@ -143,6 +144,9 @@ class Ledger:
             if msg.type in ("OFFER_CREATED", "COUNTER_OFFER_CREATED"):
                 current = msg.payload
             if msg.type == "OFFER_ACCEPTED" and current and current["offer_id"] == msg.payload["offer_id"]:
+                terms = Terms(**{k:current[k] for k in Terms.model_fields})
+                self._utilities[req.negotiation_id] = {
+                    a.agent_id:local(a).evaluate(req,terms,current["round"])[0] for a in (seller,buyer)}
                 return Agreement(f"{bid}-{kind}", bid, req.negotiation_id, kind,
                     seller.agent_id, buyer.agent_id, current["quantity"],
                     current["unit_price_paise"], current["delivery_day"])

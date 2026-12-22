@@ -1,4 +1,4 @@
-# ResilientChain · Milestone C
+# ResilientChain · Milestone D
 
 Tested with Python 3.14, Node 24 and pnpm 11 on Windows. From the repository root in PowerShell run
 
@@ -54,4 +54,21 @@ For an executable API example see test_live in backend/tests/test_c.py. It injec
 
 Recovery validates the entire batch, checks promised dates and prioritizes oversubscribed resources shared by fewer bundles, newest first within a resource. Each unsupported bundle loses all three agreements. Fixed-price deals survive cost changes. Replacement negotiations target outstanding demand and retain valid commitments. A failed primary bundle attempt records fallback once against its last negotiation, tries a smaller quantity when allowed and searches other paths. Episode fallback percentage divides distinct triggered primary sessions by all terminal bilateral sessions including retries, or null without negotiations. The planner caps passes at five, pair attempts at two per pass and episode events at 5000. It can leave feasible demand unserved.
 
-The in-memory service requires one worker. Sessions expire after one idle hour or a restart. This development build caps sessions at 64 and commands at 10000 per session. Benchmark, full metrics, dashboard and deployment are pending.
+The in-memory service requires one worker. Sessions expire after one idle hour or a restart. This development build caps sessions at 64 and commands at 10000 per session. Dashboard integration and deployment are pending.
+
+## Independent CBC comparison
+
+From backend, install requirements.txt in the active environment. PuLP 3.3.0 includes the CBC binary on the tested Windows x64 platform. Verify availability and run the suite with
+
+```powershell
+& $py -c "import pulp; print(pulp.listSolvers(onlyAvailable=True))"
+& $py -m pytest -q
+& $py -m app.compare > comparison.json
+& $py -m app.compare combined_shock
+```
+
+app.compare runs each fixture, applies its demo batch when present and reports both plans at the same revision. Runtime and identifiers vary. app/optimizer.py receives a deep copy of current scene totals, independent of held or committed amounts. Each integer path uses one supplier, manufacturer, carrier and retailer. Admission checks links, timing, seller floors, buyer ceilings and margin using fixed fixture benchmark prices. Procurement and purchase budget constraints use those transfers. CBC minimizes shortage, then fixes the proven minimum and minimizes resource cost. Both stages have five-second solver limits each. A validated first-stage plan can be returned as FEASIBLE_NOT_PROVEN if the cost stage fails. Inspect both stage statuses. A missing solution has null metrics.
+
+GET /api/v1/simulations/{id}/metrics returns current metrics and revision-tagged snapshots. POST /api/v1/simulations/{id}/benchmark with the regular command envelope and "snapshot" set to "current" runs CBC without advancing revision. GET the same URL for the stored result. Compare revisions before display. Stale results keep their original revision and include a warning. Reset clears the stored result. See tests/test_d.py for authenticated requests.
+
+Both plans use integer paise for total supplier, conversion and carrier operating cost. Procurement spending is the separate material transfer total. Jain fairness uses fulfillment fractions for positive-demand retailers. Tied optima can give different splits. Average satisfaction is the mean of active agents' quantity-weighted bilateral utilities at acceptance. Coverage is their share of all agents. Per-agent scores stay internal. Negotiation rates and rounds cover the current episode. Preservation measures the fraction of previously active bundles still active, equivalent to counting their three linked agreements. Recovery time sums command processing, excluding idle time. CBC runtime includes model creation and solver startup. Cost changes revalue current resource use while signed prices stay fixed. Undefined ratios are null.

@@ -71,7 +71,7 @@ def invalidate(ledger, changes):
         scene = validate(ledger._scene, changes)
         impacted = unsupported(ledger, scene)
         budget = min(5000, scene.config["max_events_per_episode"])
-        if len(changes)+12*len(impacted)+3 > budget:
+        if len(changes)+12*len(impacted)+4 > budget:
             raise Refused("EVENT_LIMIT")
         ledger.limit = len(ledger._events)+budget
         ledger.snapshots.append(dict(name="BEFORE_SHOCK", **totals(ledger)))

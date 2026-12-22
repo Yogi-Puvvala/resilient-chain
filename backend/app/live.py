@@ -11,6 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .ledger import Ledger, UNITS, Refused
 from .planner import episode
+from .metrics import negotiated
+from .optimizer import benchmark
 from .recovery import invalidate, validate
 from .scenarios import load
 
@@ -30,6 +32,7 @@ class Command(BaseModel):
     model_config = ConfigDict(extra="forbid",strict=True)
     command_id: str = Field(min_length=1,max_length=128)
     expected_revision: int = Field(ge=0)
+    snapshot: Literal["current"] = "current"
     max_events: int = Field(default=1,ge=1,le=50)
     disruptions: list[dict] = Field(default_factory=list,max_length=64)
 
@@ -55,6 +58,10 @@ class Session:
         self.ledger = Ledger(self.base)
         self.ledger.simulation_id = old.simulation_id
         self.ledger.offset = old.offset + len(old._events)
+        self.latest_benchmark = None
+        self.history = []
+        self.prior_ids = set()
+        self.recovery_ms = None
         self.phase = "INITIAL"
         self.status = "READY"
         self.work = None
@@ -84,7 +91,7 @@ class Session:
                 if l._events[-1]["type"]=="SIMULATION_COMPLETED":
                     self.work = None
             self.cursor += 1
-            if l._events[self.cursor-1]["type"] in ("AGREEMENT_COMMITTED","RECOVERY_COMPLETED","BUNDLE_REJECTED"):
+            if l._events[self.cursor-1]["type"] in ("AGREEMENT_COMMITTED","RECOVERY_COMPLETED","BUNDLE_REJECTED","METRICS_UPDATED"):
                 self.staged = None
             if self.cursor == len(l._events):
                 self.staged = None
@@ -126,9 +133,16 @@ class Session:
         self.work = episode(l,True)
         return result
 
+    def metrics(self):
+        return negotiated(self.ledger, self.revision, staged=self.staged, cursor=self.cursor,
+                          elapsed=self.recovery_ms, prior=self.prior_ids)
+
+    def capture(self, name):
+        self.history.append(dict(name=name,revision=self.revision,metrics=self.metrics()))
+
     def mutate(self, action, cmd):
         fields = cmd.model_fields_set - {"command_id","expected_revision"}
-        if fields - {"step":{"max_events"},"disruptions":{"disruptions"}}.get(action,set()):
+        if fields - {"benchmark":{"snapshot"},"step":{"max_events"},"disruptions":{"disruptions"}}.get(action,set()):
             return error(422,"INVALID_COMMAND")
         if cmd.command_id in self.cache:
             old,result = self.cache[cmd.command_id]
@@ -137,6 +151,14 @@ class Session:
             return error(409,"STALE_REVISION")
         if len(self.cache)>=10000:
             return error(429,"COMMAND_LIMIT")
+        if action=="benchmark":
+            if "snapshot" not in fields:
+                return error(422,"INVALID_SNAPSHOT")
+            result = benchmark(self.ledger._scene,self.ledger.simulation_id,self.revision)
+            self.latest_benchmark = result
+            self.cache[cmd.command_id]=((action,cmd),result)
+            return result
+        started = monotonic()
         extra = {}
         if action=="start" and self.status=="READY":
             self.status="RUNNING"
@@ -149,7 +171,15 @@ class Session:
             extra["processed_events"]=self.step(cmd.max_events)
         elif action=="disruptions" and self.status!="READY":
             try:
+                prior = {b.bundle_id for b in (self.staged or vars(self.ledger))["_bundles"].values()
+                         if b.status=="COMMITTED"}
+                before = self.metrics()
                 extra=self.shock(cmd.disruptions)
+                if not self.history or self.history[-1]["revision"]!=self.revision:
+                    self.history.append(dict(name="INITIAL_PLAN" if not self.history else "BEFORE_SHOCK",
+                                             revision=self.revision,metrics=before))
+                self.prior_ids = prior
+                self.recovery_ms = 0
             except ValueError:
                 return error(422,"INVALID_BATCH")
             except Refused:
@@ -161,6 +191,12 @@ class Session:
         else:
             return error(409,"INVALID_STATE")
         self.revision+=1
+        if self.phase=="RECOVERY" and action in ("step","disruptions"):
+            self.recovery_ms += (monotonic()-started)*1000
+        if action=="disruptions":
+            self.capture("AFTER_SHOCK")
+        if action=="step" and self.status=="COMPLETED":
+            self.capture("INITIAL_PLAN" if self.phase=="INITIAL" else "AFTER_RECOVERY")
         result=self.state() | extra
         self.cache[cmd.command_id]=((action,cmd),result)
         return result
@@ -223,6 +259,14 @@ def read(sid:str,view:str="",after:int=Query(0,ge=0),limit:int=Query(100,ge=1,le
         l=s.ledger
         if not view:
             return s.state()
+        if view=="metrics":
+            return dict(s.metrics(), snapshots=s.history.copy())
+        if view=="benchmark":
+            result = s.latest_benchmark
+            if result is not None and result["revision"]!=s.revision:
+                result = dict(result, limitations=result["limitations"]+[
+                    "Stale benchmark. Run again for the current revision."])
+            return dict(result=result)
         if view=="events":
             start=max(0,after-l.offset)
             events=l._events[start:min(s.cursor,start+limit)]

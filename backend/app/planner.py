@@ -79,6 +79,7 @@ def episode(ledger, recovery=False):
     ledger.snapshots.append(dict(name="AFTER_RECOVERY" if recovery else "INITIAL_PLAN",**result))
     if recovery:
         ledger._emit(root,"RECOVERY_COMPLETED",result.copy())
+    ledger._emit(root,"METRICS_UPDATED",result.copy())
     ledger._emit(root,"SIMULATION_COMPLETED",result)
 
 
