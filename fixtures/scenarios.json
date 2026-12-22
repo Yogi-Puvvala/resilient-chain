@@ -1,0 +1,333 @@
+{
+  "schema_version": "1.1",
+  "description": "Synthetic specification inputs; no measured results. Each scenario inherits base. Apply private_overrides at initialization and initial_changes before first planning; demo_shock is applied interactively only after initial agreements exist.",
+  "units": {
+    "money": "INR paise",
+    "quantity": "integer units",
+    "time": "integer days"
+  },
+  "seed": 42,
+  "config": {
+    "max_negotiation_rounds": 10,
+    "max_recovery_passes": 5,
+    "max_events_per_episode": 5000,
+    "max_attempts_per_partner_per_pass": 2,
+    "threshold_start": 0.8,
+    "threshold_floor": 0.4,
+    "beta": 1.0,
+    "material_to_product_ratio": 1,
+    "recovery_mode": "targeted"
+  },
+  "utility_weights": {
+    "SUPPLIER": [
+      0.5,
+      0.25,
+      0.15,
+      0.1
+    ],
+    "MANUFACTURER": [
+      0.35,
+      0.3,
+      0.25,
+      0.1
+    ],
+    "LOGISTICS": [
+      0.5,
+      0.3,
+      0.15,
+      0.05
+    ],
+    "RETAILER": [
+      0.35,
+      0.35,
+      0.25,
+      0.05
+    ]
+  },
+  "base_agents": [
+    {
+      "agent_id": "S1",
+      "role": "SUPPLIER",
+      "name": "Supplier A",
+      "stock_units": 100,
+      "unit_cost_paise": 6500,
+      "advertised_unit_price_paise": 10000,
+      "sell_target_paise": 10000,
+      "sell_min_paise": 8500,
+      "lead_time_days": 2,
+      "benchmark_material_price_paise": 10000
+    },
+    {
+      "agent_id": "S2",
+      "role": "SUPPLIER",
+      "name": "Supplier B",
+      "stock_units": 80,
+      "unit_cost_paise": 7500,
+      "advertised_unit_price_paise": 11500,
+      "sell_target_paise": 11500,
+      "sell_min_paise": 9500,
+      "lead_time_days": 1,
+      "benchmark_material_price_paise": 11500
+    },
+    {
+      "agent_id": "S3",
+      "role": "SUPPLIER",
+      "name": "Supplier C",
+      "stock_units": 60,
+      "unit_cost_paise": 8500,
+      "advertised_unit_price_paise": 12500,
+      "sell_target_paise": 12500,
+      "sell_min_paise": 10500,
+      "lead_time_days": 2,
+      "benchmark_material_price_paise": 12500
+    },
+    {
+      "agent_id": "M1",
+      "role": "MANUFACTURER",
+      "name": "Manufacturer A",
+      "production_capacity_units": 120,
+      "unit_conversion_cost_paise": 2500,
+      "advertised_unit_price_paise": 19000,
+      "sell_target_paise": 19000,
+      "sell_min_paise": 17500,
+      "material_buy_target_paise": 9500,
+      "material_buy_max_paise": 13000,
+      "transport_buy_target_paise": 1000,
+      "transport_buy_max_paise": 2000,
+      "procurement_budget_paise": 2000000,
+      "min_margin_paise": 200,
+      "production_days": 1,
+      "benchmark_product_price_paise": 19000
+    },
+    {
+      "agent_id": "M2",
+      "role": "MANUFACTURER",
+      "name": "Manufacturer B",
+      "production_capacity_units": 100,
+      "unit_conversion_cost_paise": 3000,
+      "advertised_unit_price_paise": 20000,
+      "sell_target_paise": 20000,
+      "sell_min_paise": 18500,
+      "material_buy_target_paise": 9500,
+      "material_buy_max_paise": 13000,
+      "transport_buy_target_paise": 1000,
+      "transport_buy_max_paise": 2000,
+      "procurement_budget_paise": 1600000,
+      "min_margin_paise": 200,
+      "production_days": 1,
+      "benchmark_product_price_paise": 20000
+    },
+    {
+      "agent_id": "L1",
+      "role": "LOGISTICS",
+      "name": "Logistics A",
+      "transport_capacity_units": 140,
+      "unit_cost_paise": 500,
+      "advertised_unit_price_paise": 1200,
+      "sell_target_paise": 1200,
+      "sell_min_paise": 800,
+      "transit_days": 1,
+      "benchmark_transport_price_paise": 1200
+    },
+    {
+      "agent_id": "L2",
+      "role": "LOGISTICS",
+      "name": "Logistics B",
+      "transport_capacity_units": 100,
+      "unit_cost_paise": 700,
+      "advertised_unit_price_paise": 1500,
+      "sell_target_paise": 1500,
+      "sell_min_paise": 1000,
+      "transit_days": 2,
+      "benchmark_transport_price_paise": 1500
+    },
+    {
+      "agent_id": "R1",
+      "role": "RETAILER",
+      "name": "Retailer A",
+      "demand_units": 100,
+      "buy_target_paise": 17500,
+      "buy_max_paise": 21000,
+      "purchase_budget_paise": 3500000,
+      "deadline_days": 5
+    },
+    {
+      "agent_id": "R2",
+      "role": "RETAILER",
+      "name": "Retailer B",
+      "demand_units": 80,
+      "buy_target_paise": 18000,
+      "buy_max_paise": 22000,
+      "purchase_budget_paise": 3000000,
+      "deadline_days": 6
+    }
+  ],
+  "allowed_links": {
+    "supplier_manufacturer": [
+      [
+        "S1",
+        "M1"
+      ],
+      [
+        "S1",
+        "M2"
+      ],
+      [
+        "S2",
+        "M1"
+      ],
+      [
+        "S2",
+        "M2"
+      ],
+      [
+        "S3",
+        "M1"
+      ],
+      [
+        "S3",
+        "M2"
+      ]
+    ],
+    "manufacturer_logistics": [
+      [
+        "M1",
+        "L1"
+      ],
+      [
+        "M1",
+        "L2"
+      ],
+      [
+        "M2",
+        "L1"
+      ],
+      [
+        "M2",
+        "L2"
+      ]
+    ],
+    "logistics_retailer": [
+      [
+        "L1",
+        "R1"
+      ],
+      [
+        "L1",
+        "R2"
+      ],
+      [
+        "L2",
+        "R1"
+      ],
+      [
+        "L2",
+        "R2"
+      ]
+    ],
+    "manufacturer_retailer": [
+      [
+        "M1",
+        "R1"
+      ],
+      [
+        "M1",
+        "R2"
+      ],
+      [
+        "M2",
+        "R1"
+      ],
+      [
+        "M2",
+        "R2"
+      ]
+    ]
+  },
+  "scenarios": [
+    {
+      "scenario_id": "normal",
+      "name": "Normal operations",
+      "description": "All base resources available; start here for custom shock.",
+      "private_overrides": {},
+      "initial_changes": [],
+      "demo_shock": []
+    },
+    {
+      "scenario_id": "supplier_shortage",
+      "name": "Recoverable supplier shortage",
+      "description": "Run normal first; reduce S1 after agreements.",
+      "private_overrides": {},
+      "initial_changes": [],
+      "demo_shock": [
+        {
+          "type": "STOCK_CHANGE",
+          "agent_id": "S1",
+          "new_value": 40
+        }
+      ]
+    },
+    {
+      "scenario_id": "combined_shock",
+      "name": "Simultaneous supply and logistics shock",
+      "description": "Run normal first; apply both resource changes together via Disruption Lab.",
+      "private_overrides": {},
+      "initial_changes": [],
+      "demo_shock": [
+        {
+          "type": "STOCK_CHANGE",
+          "agent_id": "S1",
+          "new_value": 30
+        },
+        {
+          "type": "CAPACITY_CHANGE",
+          "agent_id": "L1",
+          "new_value": 60
+        }
+      ]
+    },
+    {
+      "scenario_id": "deadlock",
+      "name": "Incompatible reservations",
+      "description": "All material sellers require at least INR 160, all manufacturers cap material purchase at INR 130. Benchmark fixed material prices remain below seller floors.",
+      "private_overrides": {
+        "S1": {
+          "sell_min_paise": 16000,
+          "sell_target_paise": 17000,
+          "advertised_unit_price_paise": 17000
+        },
+        "S2": {
+          "sell_min_paise": 16000,
+          "sell_target_paise": 17000,
+          "advertised_unit_price_paise": 17000
+        },
+        "S3": {
+          "sell_min_paise": 16000,
+          "sell_target_paise": 17000,
+          "advertised_unit_price_paise": 17000
+        }
+      },
+      "initial_changes": [],
+      "demo_shock": []
+    },
+    {
+      "scenario_id": "demand_surge",
+      "name": "Demand surge",
+      "description": "Run normal first; increase retailer demand to 260 units.",
+      "private_overrides": {},
+      "initial_changes": [],
+      "demo_shock": [
+        {
+          "type": "DEMAND_CHANGE",
+          "agent_id": "R1",
+          "new_value": 140
+        },
+        {
+          "type": "DEMAND_CHANGE",
+          "agent_id": "R2",
+          "new_value": 120
+        }
+      ]
+    }
+  ]
+}
