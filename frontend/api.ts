@@ -51,24 +51,22 @@ export class Client {
     return this.refresh()
   }
   async refresh(){
-    const get=(suffix:string)=>request(this.url+suffix,this.token)
-    const state:State=await get('')
-    const history=async()=>{
-      let after=this.data?.state.latest_event_sequence??0
-      const events=this.data?.events.slice()??[]
-      while(after<state.latest_event_sequence){
-        const page=await get('/events?limit=200&after='+after)
-        if(page.next_cursor<=after) throw Error('Event history incomplete')
-        events.push(...page.events)
-        after=page.next_cursor
-      }
-      return events
+    const after=this.data?.state.latest_event_sequence??0
+    const page=await request(this.url+'/dashboard?limit=200&after='+after,this.token)
+    const events=this.data?.events.slice()??[]
+    let cursor=after
+    let part=page
+    while(true){
+      if(part.has_more&&part.next_cursor<=cursor) throw Error('Event history incomplete')
+      if(part.events.some((e:Entry)=>e.type==='SIMULATION_RESET')) events.length=0
+      events.push(...part.events)
+      cursor=part.next_cursor
+      if(!part.has_more) break
+      part=await request(this.url+'/events?limit=200&after='+cursor,this.token)
     }
-    const [agents,deals,metrics,bench,events]=await Promise.all([
-      get('/agents'),get('/agreements'),get('/metrics'),get('/benchmark'),history()])
-    if([agents,deals,metrics].some(x=>x.revision!==state.revision)) throw Error('Revision changed. Refresh the session.')
-    this.data={state,agents:agents.agents,bundles:deals.bundles,agreements:deals.agreements,
-      metrics,result:bench.result,events}
+    if(cursor!==page.state.latest_event_sequence) throw Error('Revision changed. Refresh the session.')
+    this.data={state:page.state,agents:page.agents,bundles:page.bundles,agreements:page.agreements,
+      metrics:page.metrics,result:page.result,events}
     return this.data
   }
 }

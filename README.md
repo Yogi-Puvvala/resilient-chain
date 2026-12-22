@@ -1,10 +1,14 @@
-# ResilientChain · Milestone F release candidate
+# ResilientChain · IGNITE 2026 PS-05
+
+[Open the live dashboard](https://resilient-chain.onrender.com/) · [GitHub repository](https://github.com/Yogi-Puvvala/resilient-chain) · [Health check](https://resilient-chain.onrender.com/api/v1/health)
+
+The free Render instance sleeps when idle. The first request may take longer while it starts. Select **Start** and let the normal plan finish. Open **Disruption lab**, select **Combined shock**, then **Apply batch**. When recovery completes, open **Benchmark** and run CBC. Use **Fast** playback for long traces.
 
 Four autonomous roles bargain over material, products and freight. A shared ledger protects linked commitments during live disruptions. Compare planned units, resource cost and retailer fairness with an independent two-stage CBC model.
 
 [Release matrix, hosting and rollback](docs/RELEASE.md) · [Architecture](docs/ARCHITECTURE.md) · [REST contract](docs/CONTRACTS.md) · [Sample scenarios](fixtures/scenarios.json)
 
-For a Windows demo with 64-bit Python 3.14 run `./run-local.ps1` in PowerShell. The Windows offline archive includes the compiled dashboard and dependency wheels. The source checkout also needs Node and pnpm. Public URL verification remains outstanding.
+For a Windows demo with 64-bit Python 3.14 run `./run-local.ps1` in PowerShell. The Windows offline archive includes the compiled dashboard and dependency wheels. The source checkout also needs Node and pnpm.
 
 ## Reproducible source setup
 
@@ -77,13 +81,13 @@ Run from backend with the environment above.
 
 The CLI applies demo_shock only with --shock. Read snapshots for initial, before, invalidated and recovered units. Filter bundles by COMMITTED before summing. Units are planned commitments. The deadlock fixture starts with incompatible reservations.
 
-Use POST /api/v1/simulations with {"scenario_id":"normal"} and keep the returned session_token private. Send Authorization Bearer credentials per docs/CONTRACTS.md on the session URL. POST start, pause, resume, step, disruptions and reset with a fresh command_id and expected_revision. GET the session, agents, negotiations, agreements and events. Negotiation history records the original commit decision. The agreements endpoint reports subsequent cancellations. A step publishes up to max_events records. Pending includes the queued generator continuation. Internally one attempt is computed ahead. The first commit event publishes all three agreements atomically. Interruption discards unpublished work and releases exposed holds. A disruption can close the remaining notifications for an already committed transaction before applying the batch. Reset advances the event cursor.
+Use POST /api/v1/simulations with {"scenario_id":"normal"} and keep the returned session_token private. Send Authorization Bearer credentials per docs/CONTRACTS.md on the session URL. POST start, pause, resume, step, disruptions and reset with a fresh command_id and expected_revision. GET the session, agents, negotiations, agreements and events. Negotiation history records the original commit decision. The agreements endpoint reports subsequent cancellations. The authenticated GET /api/v1/simulations/{id}/dashboard?after=0&limit=200 combines state, metrics, agents, agreements, bundles, benchmark result and one event page at a single revision. Subsequent event pages use the events cursor. A step publishes up to max_events records. Pending includes the queued generator continuation. Internally one attempt is computed ahead. The first commit event publishes all three agreements atomically. Interruption discards unpublished work and releases exposed holds. A disruption can close the remaining notifications for an already committed transaction before applying the batch. Reset advances the event cursor.
 
 For an executable API example see test_live in backend/tests/test_c.py. It injects S1 and L1 changes during paused work, retries commands, verifies pagination, and checks reservation conservation.
 
 Recovery validates the entire batch, checks promised dates and prioritizes oversubscribed resources shared by fewer bundles, newest first within a resource. Each unsupported bundle loses all three agreements. Fixed-price deals survive cost changes. Replacement negotiations target outstanding demand and retain valid commitments. A failed primary bundle attempt records fallback once against its last negotiation, tries a smaller quantity when allowed and searches other paths. Episode fallback percentage divides distinct triggered primary sessions by all terminal bilateral sessions including retries, or null without negotiations. The planner caps passes at five, pair attempts at two per pass and episode events at 5000. It can leave feasible demand unserved.
 
-The in-memory service requires one worker. Sessions expire after one idle hour or a restart. This release candidate caps sessions at 64 and commands at 10000 per session. Public deployment is pending.
+The in-memory service requires one worker. Sessions expire after one idle hour or a restart. The service caps sessions at 64 and commands at 10000 per session.
 
 ## Independent CBC comparison
 

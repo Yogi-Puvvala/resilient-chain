@@ -298,49 +298,61 @@ def read(sid:str,view:str="",after:int=Query(0,ge=0),limit:int=Query(100,ge=1,le
     if not isinstance(s,Session):
         return s
     with s.lock:
-        l=s.ledger
-        if not view:
-            return s.state()
-        if view=="metrics":
-            return dict(s.metrics(), snapshots=s.history.copy())
-        if view=="benchmark":
-            result = s.latest_benchmark
-            if result is not None and result["revision"]!=s.revision:
-                result = dict(result, limitations=result["limitations"]+[
-                    "Stale benchmark. Run again for the current revision."])
-            return dict(result=result)
-        if view=="events":
-            start=max(0,after-l.offset)
-            events=l._events[start:min(s.cursor,start+limit)]
-            return dict(events=events,next_cursor=events[-1]["sequence"] if events else after,
-                        has_more=start+limit<s.cursor)
-        if view=="negotiations":
-            return dict(revision=s.revision, negotiations=s.negotiations())
-        if view=="agreements":
-            source=s.staged or vars(l)
-            return dict(revision=s.revision,agreements=list(source["_agreements"].values()),
-                        bundles=list(source["_bundles"].values()))
-        if view=="agents":
-            rows=[]
-            held={}
-            if s.staged:
-                for event in l._events[s.boundary:s.cursor]:
-                    payload=event["payload"]
-                    if event["type"] in ("OFFER_CREATED","COUNTER_OFFER_CREATED"):
-                        qty=payload["quantity"]
-                    elif event["type"]=="RESOURCE_RESERVED":
-                        held[payload["resource_id"]]=qty
-                    elif event["type"]=="RESOURCE_RELEASED":
-                        held.pop(payload["resource_id"],None)
-            for key,a in l._scene.agents.items():
-                field=UNITS[a.role]
-                total=getattr(a,field)
-                committed=sum(b.quantity for b in (s.staged or vars(l))["_bundles"].values()
-                              if b.status=="COMMITTED" and key in b.ids)
-                rows.append(dict(agent_id=key,role=a.role,name=a.name,status="ACTIVE",
-                    resource_kind=field.split("_")[0].upper(),total_units=total,held_units=held.get(f"{key}.{field}",0),
-                    committed_units=committed,available_units=total-committed-held.get(f"{key}.{field}",0),deficit_units=0,
-                    advertised_unit_price_paise=getattr(a,"advertised_unit_price_paise",None),
-                    lead_time_days=getattr(a,"lead_time_days",None)))
-            return dict(revision=s.revision,agents=rows)
-        return error(404,"UNKNOWN_VIEW")
+        return _view(s,view,after,limit)
+
+
+def _view(s,view,after,limit):
+    """The caller holds the session lock for the entire read."""
+    if view=="dashboard":
+        deals=_view(s,"agreements",after,limit)
+        return dict(state=s.state(), agents=_view(s,"agents",after,limit)["agents"],
+                    agreements=deals["agreements"], bundles=deals["bundles"],
+                    metrics=_view(s,"metrics",after,limit),
+                    result=_view(s,"benchmark",after,limit)["result"],
+                    **_view(s,"events",after,limit))
+    l=s.ledger
+    if not view:
+        return s.state()
+    if view=="metrics":
+        return dict(s.metrics(), snapshots=s.history.copy())
+    if view=="benchmark":
+        result = s.latest_benchmark
+        if result is not None and result["revision"]!=s.revision:
+            result = dict(result, limitations=result["limitations"]+[
+                "Stale benchmark. Run again for the current revision."])
+        return dict(result=result)
+    if view=="events":
+        start=max(0,after-l.offset)
+        events=l._events[start:min(s.cursor,start+limit)]
+        return dict(events=events,next_cursor=events[-1]["sequence"] if events else after,
+                    has_more=start+limit<s.cursor)
+    if view=="negotiations":
+        return dict(revision=s.revision, negotiations=s.negotiations())
+    if view=="agreements":
+        source=s.staged or vars(l)
+        return dict(revision=s.revision,agreements=list(source["_agreements"].values()),
+                    bundles=list(source["_bundles"].values()))
+    if view=="agents":
+        rows=[]
+        held={}
+        if s.staged:
+            for event in l._events[s.boundary:s.cursor]:
+                payload=event["payload"]
+                if event["type"] in ("OFFER_CREATED","COUNTER_OFFER_CREATED"):
+                    qty=payload["quantity"]
+                elif event["type"]=="RESOURCE_RESERVED":
+                    held[payload["resource_id"]]=qty
+                elif event["type"]=="RESOURCE_RELEASED":
+                    held.pop(payload["resource_id"],None)
+        for key,a in l._scene.agents.items():
+            field=UNITS[a.role]
+            total=getattr(a,field)
+            committed=sum(b.quantity for b in (s.staged or vars(l))["_bundles"].values()
+                          if b.status=="COMMITTED" and key in b.ids)
+            rows.append(dict(agent_id=key,role=a.role,name=a.name,status="ACTIVE",
+                resource_kind=field.split("_")[0].upper(),total_units=total,held_units=held.get(f"{key}.{field}",0),
+                committed_units=committed,available_units=total-committed-held.get(f"{key}.{field}",0),deficit_units=0,
+                advertised_unit_price_paise=getattr(a,"advertised_unit_price_paise",None),
+                lead_time_days=getattr(a,"lead_time_days",None)))
+        return dict(revision=s.revision,agents=rows)
+    return error(404,"UNKNOWN_VIEW")

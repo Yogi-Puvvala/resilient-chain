@@ -44,7 +44,10 @@ def browser():
 def page(browser):
     chrome,url=browser
     p=chrome.new_page(viewport={"width":1440,"height":960})
-    p.set_default_timeout(7000)
+    hosted = bool(os.getenv("RC_TEST_URL"))
+    p.set_default_timeout(30000 if hosted else 7000)
+    p.set_default_navigation_timeout(90000 if hosted else 30000)
+    expect.set_options(timeout=30000 if hosted else 5000)
     errors=[]
     p.on("pageerror",lambda e:errors.append(str(e)))
     p.on("response",lambda r:errors.append(str(r.status)) if r.status>=400 else None)
@@ -61,7 +64,7 @@ def click(p,name):
 
 
 def complete(p):
-    expect(p.get_by_role("status")).to_have_text("Completed",timeout=30000)
+    expect(p.get_by_role("status")).to_have_text("Completed",timeout=120000 if os.getenv("RC_TEST_URL") else 30000)
 
 
 def shot(p,name):
@@ -174,6 +177,7 @@ def test_presets(page,scenario,expected):
     complete(p)
     click(p,"Disruption lab")
     click(p,"Apply batch")
+    complete(p)
     expect(p.locator("main")).to_contain_text("After recovery")
     click(p,"Overview")
     expect(p.locator(".cards")).to_contain_text(expected)

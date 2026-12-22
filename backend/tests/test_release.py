@@ -121,3 +121,20 @@ def test_release_limits():
             assert response.status_code==429
         assert (await client.get(path)).json()["revision"]==0
     exercise(check)
+
+
+def test_dashboard_consistent_cursor():
+    async def check(client,path,send):
+        await send("start")
+        state = await send("step",max_events=20)
+        data = (await client.get(path+"/dashboard?limit=7")).json()
+        assert data["state"]["revision"] == state["revision"] == data["metrics"]["revision"]
+        assert data["has_more"] and data["next_cursor"]==7
+        assert "session_token" not in json.dumps(data)
+        for field in ("agreements","agents","bundles"):
+            view = "agents" if field=="agents" else "agreements"
+            assert data[field]==(await client.get(path+"/"+view)).json()[field]
+        rest = (await client.get(path+"/dashboard?after=7")).json()
+        assert rest["events"][0]["sequence"]==8 and not rest["has_more"]
+        assert rest["next_cursor"]==state["latest_event_sequence"]
+    exercise(check)

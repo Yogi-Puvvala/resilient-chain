@@ -1,8 +1,10 @@
-# ResilientChain release candidate · PS-05
+# ResilientChain release · PS-05
 
 ## Scope and gates
 
-Freeze the tested revision. A release candidate can run locally while public acceptance remains open. The organizer requirements used here are the v1.1 PRD summaries. No original organizer PDF or external tester report is included in this checkout.
+[Live dashboard](https://resilient-chain.onrender.com/) · [Public repository](https://github.com/Yogi-Puvvala/resilient-chain)
+
+ The organizer requirements used here are the v1.1 PRD summaries. No original organizer PDF or external tester report is included in this checkout.
 
 | Gate | Evidence to inspect |
 |---|---|
@@ -19,8 +21,8 @@ Freeze the tested revision. A release candidate can run locally while public acc
 | T16–19 | test_changed_command_payload, test_session_isolation_and_conflict, test_atomic, test_live and test_business_replay cover retry identity, reset, validation and reproducibility. |
 | T20 | test_zero, test_timeout, test_partial and test_bad_incumbent. Failure paths use controlled solver responses. |
 | T21 | Clean checkout, pinned dependencies, frozen UI lockfile, preflight, backend and browser tests. |
-| T22 | Pending a working public HTTPS URL. Repeat the browser suite against that origin. |
-| T23 | Pending public repository and URL. Record the public SHA, URL, QA results and release limitations before submission. |
+| T22 | Hosted Chrome judge workflow passed on Render, including pause, step, resume, history, combined recovery, stale benchmark detection, fresh CBC results and reset. Repeat the full suite after each deployment. |
+| T23 | Public main branch, README, architecture, sample fixtures and Render HTTPS origin verified. |
 
 ## Single-service deployment
 
@@ -40,6 +42,7 @@ Only frontend/dist is static. Never publish the repository root as a static site
 Once authorized and online, run from backend with the QA environment, Chrome and Playwright installed. Set RC_TEST_URL to the exact HTTPS origin of the deployed candidate. This creates test sessions and runs CBC. Only target your own deployment.
 
 ```powershell
+$env:RC_TEST_URL="https://resilient-chain.onrender.com"
 Invoke-RestMethod "$env:RC_TEST_URL/api/v1/health"
 & $py -m pytest -q browser
 ```
