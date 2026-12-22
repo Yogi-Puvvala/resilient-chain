@@ -1,4 +1,4 @@
-# ResilientChain · Milestone B
+# ResilientChain · Milestone C
 
 Tested with Python 3.14, Node 24 and pnpm 11 on Windows. From the repository root in PowerShell run
 
@@ -34,4 +34,24 @@ app/planner.py orders retailers by ID and manufacturers, suppliers and carriers 
 
 app/ledger.py owns the scenario copy. One lock covers each attempt. Holds are transaction-local, so snapshots never expose half a bundle. Six reservations publish together after acceptance and margin checks. Available amounts derive from committed reservations. A repeated bundle ID with identical input returns the current result without new events. Cancellation releases once. Reservation amounts are internal. The normal CLI trace contains no budget balances.
 
-This is a synchronous in-memory Python engine. The web shell remains read-only. No live shock handling, formal fallback metrics, simulation REST controls, benchmark, interactive dashboard or deployment yet. Planned units represent commitments only.
+## Live recovery and QA
+
+Run from backend with the environment above.
+
+```powershell
+& $py -m pytest -q tests/test_c.py
+& $py -m app.planner supplier_shortage --shock
+& $py -m app.planner combined_shock --shock
+& $py -m app.planner demand_surge --shock
+& $py -m app.planner deadlock
+```
+
+The CLI applies demo_shock only with --shock. Read snapshots for initial, before, invalidated and recovered units. Filter bundles by COMMITTED before summing. Units are planned commitments. The deadlock fixture starts with incompatible reservations.
+
+Use POST /api/v1/simulations with {"scenario_id":"normal"} and keep the returned session_token private. Send Authorization Bearer credentials per docs/CONTRACTS.md on the session URL. POST start, pause, resume, step, disruptions and reset with a fresh command_id and expected_revision. GET the session, agents, agreements and events. A step publishes up to max_events records. Pending includes the queued generator continuation. Internally one attempt is computed ahead. The first commit event publishes all three agreements atomically. Interruption discards unpublished work and releases exposed holds. A disruption can close the remaining notifications for an already committed transaction before applying the batch. Reset advances the event cursor.
+
+For an executable API example see test_live in backend/tests/test_c.py. It injects S1 and L1 changes during paused work, retries commands, verifies pagination, and checks reservation conservation. No browser controls yet.
+
+Recovery validates the entire batch, checks promised dates and prioritizes oversubscribed resources shared by fewer bundles, newest first within a resource. Each unsupported bundle loses all three agreements. Fixed-price deals survive cost changes. Replacement negotiations target outstanding demand and retain valid commitments. A failed primary bundle attempt records fallback once against its last negotiation, tries a smaller quantity when allowed and searches other paths. Episode fallback percentage divides distinct triggered primary sessions by all terminal bilateral sessions including retries, or null without negotiations. The planner caps passes at five, pair attempts at two per pass and episode events at 5000. It can leave feasible demand unserved.
+
+The in-memory service requires one worker. Sessions expire after one idle hour or a restart. This development build caps sessions at 64 and commands at 10000 per session. Benchmark, full metrics, dashboard and deployment are pending.

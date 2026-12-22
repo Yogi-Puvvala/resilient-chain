@@ -81,6 +81,10 @@ class Ledger:
         self._agreements = {}
         self._reservations = {}
         self._events = []
+        self.offset = 0
+        self.cause = None
+        self.snapshots = []
+        self.prior = {}
         self._attempts = {}
         self._reduced = {}
         self.limit = min(5000, scene.config["max_events_per_episode"])
@@ -120,10 +124,10 @@ class Ledger:
             return self._reduced.get(bid)
 
     def _emit(self, bid, kind, payload, nid=None, sender=None, receiver=None):
-        n = len(self._events)+1
+        n = self.offset + len(self._events)+1
         self._events.append(dict(event_id=f"e{n}", simulation_id=self.simulation_id,
             sequence=n, logical_clock=n, type=kind, correlation_id=bid,
-            causation_id=f"e{n-1}" if n>1 and self._events[-1]["correlation_id"]==bid else None,
+            causation_id=f"e{n-1}" if self._events and self._events[-1]["correlation_id"]==bid else self.cause,
             negotiation_id=nid, sender_id=sender, receiver_id=receiver, payload=payload))
 
     def _deal(self, bid, kind, seller, buyer, qty, first, last):
@@ -165,7 +169,7 @@ class Ledger:
                     raise ValueError("Bundle ID reused")
                 return self._bundles.get(bid)
             # Reserve headroom for three complete traces, six holds and rollback.
-            if len(self._events)+52 > self.limit:
+            if len(self._events)+54 > self.limit:
                 raise Refused("EVENT_LIMIT")
             if not path.valid(self._scene.allowed_links):
                 raise ValueError("Disconnected path")
@@ -183,13 +187,23 @@ class Ledger:
                 del self._events[start:]
                 raise
             self._attempts[bid] = (path, quantity)
+            prior = self.prior.get(bundle.retailer_id, [])
+            if prior:
+                bundle = replace(bundle, prior_bundle_id=prior[0][0])
+                left = bundle.quantity
+                while left and prior:
+                    used = min(left, prior[0][1])
+                    left -= used
+                    prior[0][1] -= used
+                    if not prior[0][1]:
+                        prior.pop(0)
             self._bundles[bid] = bundle
             for h in holds:
                 self._reservations[h.reservation_id] = replace(h, status="COMMITTED")
             for a in deals:
                 committed = replace(a, status="COMMITTED")
                 self._agreements[a.agreement_id] = committed
-                self._emit(bid, "AGREEMENT_COMMITTED", vars(committed).copy(), a.negotiation_id)
+                self._emit(bid, "AGREEMENT_COMMITTED", dict(vars(committed), prior_bundle_id=bundle.prior_bundle_id), a.negotiation_id)
             return bundle
 
     def _prepare(self, bid, path, qty, holds):
@@ -224,7 +238,7 @@ class Ledger:
     def cancel(self, bid):
         with self.lock:
             b = self._bundles.get(bid)
-            if not b or b.status != "COMMITTED":
+            if not b or b.status not in ("COMMITTED","AT_RISK"):
                 return False
             if len(self._events)+9 > self.limit:
                 raise Refused("EVENT_LIMIT")

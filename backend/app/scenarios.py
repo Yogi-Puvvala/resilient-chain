@@ -41,6 +41,15 @@ def catalog():
     return json.loads(DATA.read_text(encoding="utf8"))
 
 
+FIELDS = {
+            "STOCK_CHANGE": {"SUPPLIER":"stock_units"},
+            "DEMAND_CHANGE": {"RETAILER":"demand_units"},
+            "CAPACITY_CHANGE": {"MANUFACTURER":"production_capacity_units", "LOGISTICS":"transport_capacity_units"},
+            "DELIVERY_DELAY": {"MANUFACTURER":"production_days", "SUPPLIER":"lead_time_days", "LOGISTICS":"transit_days"},
+            "COST_CHANGE": {"MANUFACTURER":"unit_conversion_cost_paise", "SUPPLIER":"unit_cost_paise", "LOGISTICS":"unit_cost_paise"},
+        }
+
+
 def load(scenario_id="normal"):
     data = catalog()
     item = next((s for s in data["scenarios"] if s["scenario_id"] == scenario_id), None)
@@ -51,12 +60,5 @@ def load(scenario_id="normal"):
         agents[key].update(changes)
     for change in item["initial_changes"]:
         agent = agents[change["agent_id"]]
-        fields = {
-            "STOCK_CHANGE": {"SUPPLIER":"stock_units"},
-            "DEMAND_CHANGE": {"RETAILER":"demand_units"},
-            "CAPACITY_CHANGE": {"MANUFACTURER":"production_capacity_units", "LOGISTICS":"transport_capacity_units"},
-            "DELIVERY_DELAY": {"MANUFACTURER":"production_days", "SUPPLIER":"lead_time_days", "LOGISTICS":"transit_days"},
-            "COST_CHANGE": {"MANUFACTURER":"unit_conversion_cost_paise", "SUPPLIER":"unit_cost_paise", "LOGISTICS":"unit_cost_paise"},
-        }
-        agent[fields[change["type"]][agent["role"]]] = change["new_value"]
+        agent[FIELDS[change["type"]][agent["role"]]] = change["new_value"]
     return Scenario(**(data | item | {"agents":agents}))
