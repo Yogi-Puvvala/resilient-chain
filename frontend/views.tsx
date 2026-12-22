@@ -61,7 +61,7 @@ const fields:Record<string,string[]>={
 }
 type Change={agent_id:string,type:string,new_value:string}
 const stock={agent_id:'S1',type:'STOCK_CHANGE',new_value:'40'}
-const combined=[{...stock,new_value:'30'},{agent_id:'L1',type:'CAPACITY_CHANGE',new_value:'60'}]
+export const combined=[{...stock,new_value:'30'},{agent_id:'L1',type:'CAPACITY_CHANGE',new_value:'60'}]
 const surge=[{agent_id:'R1',type:'DEMAND_CHANGE',new_value:'140'},{agent_id:'R2',type:'DEMAND_CHANGE',new_value:'120'}]
 export function Lab({d,busy,run}:Props){
   const [items,edit]=useState<Change[]>(d.state.scenario_id==='combined_shock'?combined:d.state.scenario_id==='demand_surge'?surge:[stock])

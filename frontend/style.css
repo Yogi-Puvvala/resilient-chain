@@ -147,3 +147,13 @@ h2{font-size:15px}
 footer{display:block}
 footer span{display:block}
 }
+.brief{background:#113c42;color:white;border:0;padding:17px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brief>div{flex:1;min-width:min(100%,320px)}
+.brief strong{font-size:16px}
+.brief small{display:block;color:#c4e3e0;margin-top:3px}
+.brief button.primary{background:#bcf5d9;color:#103e34;border:0}
+.brief button.summary{background:transparent;color:white;border:1px solid #5e8c8c}
+.brief button.summary:hover{background:#29545a;color:white}
+.node{height:92px;padding:6px;max-width:136px;gap:2px}
+.company{font-size:11px;color:#374d60;font-weight:600;line-height:1.25}
+@media(max-width:650px){.node{height:74px}.company{display:none}.brief{padding:14px}.brief button{width:100%}}

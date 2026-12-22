@@ -2,7 +2,7 @@
 
 [Open the live dashboard](https://resilient-chain.onrender.com/) · [GitHub repository](https://github.com/Yogi-Puvvala/resilient-chain) · [Health check](https://resilient-chain.onrender.com/api/v1/health)
 
-The free Render instance sleeps when idle. The first request may take longer while it starts. Select **Start** and let the normal plan finish. Open **Disruption lab**, select **Combined shock**, then **Apply batch**. When recovery completes, open **Benchmark** and run CBC. Use **Fast** playback for long traces.
+The free Render instance sleeps when idle. The first request may take longer while it starts. The first visit computes a fresh normal plan with fictional businesses. Choose **Run crisis demo** to disrupt S1 and L1 and automatically compare the recovery against CBC. Open **Benchmark** to inspect both allocations. Use **Fast** playback for long traces.
 
 Four autonomous roles bargain over material, products and freight. A shared ledger protects linked commitments during live disruptions. Compare planned units, resource cost and retailer fairness with an independent two-stage CBC model.
 
@@ -34,7 +34,7 @@ Open http://127.0.0.1:8000/ for the interactive React dashboard. Check /api/v1/h
 
 ## Judge workflow
 
-1. Start Normal operations. Pause to advance one event with Step, then resume. Slow publishes one event at a time, 1× publishes ten and Fast publishes up to fifty. Requests are serialized.
+1. Inspect the populated Normal operations dashboard. Choose Replay to see negotiation from the beginning. Pause to advance one event with Step, then resume. Slow publishes one event at a time, 1× publishes ten and Fast publishes up to fifty. Requests are serialized.
 2. Select an agent to inspect available, held and committed units. Open Negotiations to filter history and follow causes. Open Agreements for the three linked terms per bundle.
 3. Once planning finishes, run Benchmark. In Disruption lab choose Combined shock and apply the batch. S1 stock becomes 30 and L1 capacity becomes 60. The engine automatically negotiates replacements. For a live interruption apply the batch while paused.
 4. Review Plan history and run Benchmark again. A revision change invalidates the previous comparison. N/A indicates an undefined metric. All quantities represent planned units.
@@ -87,7 +87,7 @@ For an executable API example see test_live in backend/tests/test_c.py. It injec
 
 Recovery validates the entire batch, checks promised dates and prioritizes oversubscribed resources shared by fewer bundles, newest first within a resource. Each unsupported bundle loses all three agreements. Fixed-price deals survive cost changes. Replacement negotiations target outstanding demand and retain valid commitments. A failed primary bundle attempt records fallback once against its last negotiation, tries a smaller quantity when allowed and searches other paths. Episode fallback percentage divides distinct triggered primary sessions by all terminal bilateral sessions including retries, or null without negotiations. The planner caps passes at five, pair attempts at two per pass and episode events at 5000. It can leave feasible demand unserved.
 
-The in-memory service requires one worker. Sessions expire after one idle hour or a restart. The service caps sessions at 64 and commands at 10000 per session.
+POST /api/v1/simulations/demo creates an isolated normal plan. Only the proven CBC solution for the identical built-in starting inputs is cached per process. Use Run benchmark for a fresh solve. Each tab owns a distinct token. Switching scenarios and closing a tab request authenticated session cleanup. Missed cleanup falls back to idle expiry. This supports independent visitors, not shared editing. The in-memory service requires one worker. Sessions expire after one idle hour or a restart. The service caps sessions at 64 and commands at 10000 per session.
 
 ## Independent CBC comparison
 

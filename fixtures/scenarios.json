@@ -48,7 +48,7 @@
     {
       "agent_id": "S1",
       "role": "SUPPLIER",
-      "name": "Supplier A",
+      "name": "Apex Materials",
       "stock_units": 100,
       "unit_cost_paise": 6500,
       "advertised_unit_price_paise": 10000,
@@ -60,7 +60,7 @@
     {
       "agent_id": "S2",
       "role": "SUPPLIER",
-      "name": "Supplier B",
+      "name": "Bharat Supply",
       "stock_units": 80,
       "unit_cost_paise": 7500,
       "advertised_unit_price_paise": 11500,
@@ -72,7 +72,7 @@
     {
       "agent_id": "S3",
       "role": "SUPPLIER",
-      "name": "Supplier C",
+      "name": "PrimeSource",
       "stock_units": 60,
       "unit_cost_paise": 8500,
       "advertised_unit_price_paise": 12500,
@@ -84,7 +84,7 @@
     {
       "agent_id": "M1",
       "role": "MANUFACTURER",
-      "name": "Manufacturer A",
+      "name": "NovaTech",
       "production_capacity_units": 120,
       "unit_conversion_cost_paise": 2500,
       "advertised_unit_price_paise": 19000,
@@ -102,7 +102,7 @@
     {
       "agent_id": "M2",
       "role": "MANUFACTURER",
-      "name": "Manufacturer B",
+      "name": "Precision Works",
       "production_capacity_units": 100,
       "unit_conversion_cost_paise": 3000,
       "advertised_unit_price_paise": 20000,
@@ -120,7 +120,7 @@
     {
       "agent_id": "L1",
       "role": "LOGISTICS",
-      "name": "Logistics A",
+      "name": "SwiftRoute",
       "transport_capacity_units": 140,
       "unit_cost_paise": 500,
       "advertised_unit_price_paise": 1200,
@@ -132,7 +132,7 @@
     {
       "agent_id": "L2",
       "role": "LOGISTICS",
-      "name": "Logistics B",
+      "name": "BlueLine Freight",
       "transport_capacity_units": 100,
       "unit_cost_paise": 700,
       "advertised_unit_price_paise": 1500,
@@ -144,7 +144,7 @@
     {
       "agent_id": "R1",
       "role": "RETAILER",
-      "name": "Retailer A",
+      "name": "UrbanMart",
       "demand_units": 100,
       "buy_target_paise": 17500,
       "buy_max_paise": 21000,
@@ -154,7 +154,7 @@
     {
       "agent_id": "R2",
       "role": "RETAILER",
-      "name": "Retailer B",
+      "name": "ValueHub",
       "demand_units": 80,
       "buy_target_paise": 18000,
       "buy_max_paise": 22000,

@@ -4,7 +4,7 @@ import {Layers,LayoutDashboard,MessagesSquare,FileCheck2,Zap,ChartColumn,Play,Pa
   RotateCcw,Boxes,Factory,Truck,Store,Network,Activity,ArrowUpRight,PackageCheck,Coins,
   Scale,PackageMinus,SlidersHorizontal,ArrowRight,ChevronRight} from 'lucide-react'
 import {Client,catalog,Data,Entry,Scenario} from './api'
-import {Lab,History,Agreements,Benchmark,Timeline} from './views'
+import {combined,Lab,History,Agreements,Benchmark,Timeline} from './views'
 import {fmt,money,pct,label,route,describe} from './format'
 import './style.css'
 
@@ -56,6 +56,7 @@ function Graph({d}:{d:Data}){
             className={'node c'+a.col} style={{left:a.x+'%',top:a.y+'%'}}
             onClick={()=>select(selected===a.agent_id?'':a.agent_id)}>
             <span><Icon/>{a.agent_id}</span>
+            <b className="company">{a.name}</b>
             <small>{a.committed_units} / {a.total_units}</small>
             <i><b style={{width:(a.total_units?100*a.committed_units/a.total_units:0)+'%'}}/></i>
           </button>
@@ -103,33 +104,73 @@ function Overview({d,go}:{d:Data,go:(i:number)=>void}){
   </>
 }
 
+function Brief({d,busy,crisis,compare}:{d:Data,busy:string,crisis:()=>void,compare:()=>void}){
+  const m=d.metrics
+  const shock=m.snapshots.slice().reverse().find(x=>x.name==='AFTER_SHOCK')
+  const base=d.result?.revision===d.state.revision?d.result.metrics:null
+  const restored=shock?m.planned_fulfillment_units-shock.metrics.planned_fulfillment_units:0
+  const demo=d.state.scenario_id==='normal'&&d.state.phase==='INITIAL'
+  if(d.state.status!=='COMPLETED'&&!shock)return null
+  return <section className="brief">
+    <div><strong>{shock?fmt(restored)+' units restored · '+pct(m.agreement_preservation_rate)+' of agreements preserved':
+      d.agents.length+' businesses · '+d.agreements.filter(a=>a.status==='COMMITTED').length+' committed agreements'}</strong>
+      <small>{demo?'Test a simultaneous loss of supply and freight capacity. Set S1 stock to 30 and L1 capacity to 60.':
+        shock?'Planned units after disruption: '+shock.metrics.planned_fulfillment_units+' → '+m.planned_fulfillment_units+' now. '+m.unfulfilled_units+' still unfilled.':
+        'Explore the negotiation history or change live conditions in Disruption lab.'}</small></div>
+    {base&&<button className="summary" onClick={compare}>CBC · {base.planned_fulfillment_units} units · {money(base.total_system_cost_paise)} <ArrowUpRight/></button>}
+    {demo&&<button className="primary" disabled={!!busy} onClick={crisis}><Zap/>Run crisis demo</button>}
+    {!demo&&!base&&d.state.status==='COMPLETED'&&<button onClick={compare}>{busy==='benchmark'?'Solving…':'Compare plans'}</button>}
+  </section>
+}
+
 function App(){
   const [scenarios,setScenarios]=useState<Scenario[]>([])
   const [d,set]=useState<Data>(), [tab,go]=useState(0), [busy,mark]=useState('')
   const [error,fail]=useState(''), [speed,pace]=useState(10)
-  const lock=useRef(false)
+  const lock=useRef(false), autoCompare=useRef(false)
   const status=d?.state.status, running=status==='RUNNING'||status==='REPLANNING'
   async function run(action:string,fields:Record<string,any>={}){
     if(lock.current)return
     lock.current=true; mark(action); fail('')
     try{
       if(action==='init'){
-        const rows=await catalog()
-        setScenarios(rows); set(await client.open(rows[0].scenario_id))
+        const [rows,preview]=await Promise.all([catalog(),client.demo()])
+        setScenarios(rows); set(preview)
       }else if(action==='open'){
-        set(await client.open(fields.id)); go(0)
+        autoCompare.current=false; set(await client.open(fields.id)); go(0)
       }else if(action==='refresh') set(await client.refresh())
-      else set(await client.command(action,fields))
+      else if(action==='replay'){
+        autoCompare.current=false
+        set(await client.command('reset'))
+        set(await client.command('start'))
+      }else if(action==='demo'){
+        autoCompare.current=false
+        set(await client.demo()); go(0)
+      }else{
+        if(action==='reset') autoCompare.current=false
+        const next=await client.command(action,fields)
+        set(next)
+        if(action==='step'&&next.state.status==='COMPLETED'&&autoCompare.current){
+          autoCompare.current=false
+          mark('benchmark')
+          set(await client.command('benchmark',{snapshot:'current'}))
+        }
+      }
     }catch(e){fail(e instanceof Error?e.message:'Request failed')}
     finally{lock.current=false;mark('')}
   }
-  useEffect(()=>{void run('init')},[])
+  useEffect(()=>{
+    const leave=(event:PageTransitionEvent)=>{if(!event.persisted)client.close()}
+    window.addEventListener('pagehide',leave)
+    void run('init')
+    return ()=>window.removeEventListener('pagehide',leave)
+  },[])
   useEffect(()=>{
     if(!running||busy||error)return
     const timer=setTimeout(()=>run('step',{max_events:speed}),speed===50?100:430)
     return ()=>clearTimeout(timer)
   },[d,busy,error,speed])
-  const action=running?'pause':status==='PAUSED'?'resume':'start'
+  const action=status==='COMPLETED'?'replay':running?'pause':status==='PAUSED'?'resume':'start'
   const Icon=running?Pause:Play
   return <>
     <header><div className="wrap top">
@@ -140,7 +181,7 @@ function App(){
     <main className="wrap">
       {error&&<section role="alert">{error} <button onClick={()=>run(d?'refresh':'init')}>Retry</button>
         {d&&<button onClick={()=>run('open',{id:d.state.scenario_id})}>New session</button>}</section>}
-      {!d&&!error&&<p role="status">Loading scenarios…</p>}
+      {!d&&!error&&<p role="status">Negotiating the initial plan and solving the CBC benchmark…</p>}
       {d&&<>
         <div className="title"><div><h1>{tab===0?'Network overview':tabs[tab]}</h1>
           <div className="sub"><span className={'state '+status} role="status">{label(status!)}</span>
@@ -148,7 +189,7 @@ function App(){
           <div className="controls">
             <select aria-label="Scenario" value={d.state.scenario_id} disabled={!!busy} onChange={e=>run('open',{id:e.target.value})}>
               {scenarios.map(s=><option key={s.scenario_id} value={s.scenario_id}>{s.name}</option>)}</select>
-            <button className="primary" disabled={!!busy||status==='COMPLETED'||!!error} onClick={()=>run(action)}><Icon/>{label(action)}</button>
+            <button className="primary" disabled={!!busy||!!error} onClick={async()=>{await run(action)}}><Icon/>{label(action)}</button>
             <button disabled={!!busy||status!=='PAUSED'} title="Pause to advance one event" onClick={()=>run('step',{max_events:1})}><StepForward/>Step</button>
             <button aria-label="Reset" title="Reset" disabled={!!busy} onClick={()=>run('reset')}><RotateCcw/></button>
             <select aria-label="Playback speed" value={speed} onChange={e=>pace(+e.target.value)}>
@@ -157,13 +198,17 @@ function App(){
           </div>
         </div>
         <div key={d.state.simulation_id} className="stack">
+          {tab===0&&<Brief d={d} busy={busy} compare={()=>go(4)} crisis={()=>{
+            autoCompare.current=true
+            void run('disruptions',{disruptions:combined.map(a=>({...a,new_value:Number(a.new_value)}))})
+          }}/>}
           {tab===0&&<Overview d={d} go={go}/>}
           {tab===1&&<History d={d}/>}
           {tab===2&&<Agreements d={d}/>}
           {tab===3&&<Lab d={d} run={run} busy={busy}/>}
           {tab===4&&<Benchmark d={d} run={run} busy={busy}/>}
         </div>
-        <footer>ResilientChain · Planning simulation <span>Commitments represent planned units only.</span></footer>
+        <footer>Independent session · Fictional businesses <span>Commitments represent planned units only.</span></footer>
       </>}
     </main>
   </>

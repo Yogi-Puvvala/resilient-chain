@@ -281,6 +281,55 @@ def authenticated(sid,auth):
     return s
 
 
+# Only the immutable normal fixture uses the shared CBC result. Negotiations,
+# reservations, histories and all custom benchmarks are always session-local.
+normal_result = None
+normal_lock = RLock()
+
+
+@router.post("/demo",status_code=201)
+def demo():
+    global normal_result
+    initial = create(Create(scenario_id="normal"))
+    if isinstance(initial,JSONResponse):
+        return initial
+    with registry:
+        s = sessions[initial["simulation_id"]]
+    with s.lock:
+        s.mutate("start",Command(command_id=token_urlsafe(),expected_revision=0))
+        for _ in range(100):
+            if s.status=="COMPLETED":
+                break
+            s.mutate("step",Command(command_id=token_urlsafe(),expected_revision=s.revision,max_events=50))
+        if s.status=="COMPLETED":
+            with normal_lock:
+                if normal_result is None and solver_slots.acquire(blocking=False):
+                    try:
+                        result = benchmark(s.ledger._scene,"normal",0)
+                        if result["solver_status"]=="OPTIMAL":
+                            normal_result = result
+                    finally:
+                        solver_slots.release()
+                if normal_result:
+                    model = deepcopy(normal_result)
+                    for record in (model, model["metrics"]):
+                        record.update(simulation_id=s.ledger.simulation_id,revision=s.revision)
+                    model["benchmark_id"] = token_urlsafe()
+                    model["limitations"].append("Initial CBC solution reused for identical normal inputs. Runtime is the original solve time.")
+                    s.latest_benchmark = model
+        return dict(_view(s,"dashboard",0,200),session_token=s.token)
+
+
+@router.delete("/{sid}")
+def close_session(sid:str,authorization:str=Header("")):
+    with registry:
+        s = authenticated(sid,authorization)
+        if not isinstance(s,Session):
+            return s
+        sessions.pop(sid,None)
+    return {"closed":True}
+
+
 @router.post("/{sid}/{action}")
 def command(sid:str,action:str,cmd:Command,authorization:str=Header("")):
     s=authenticated(sid,authorization)

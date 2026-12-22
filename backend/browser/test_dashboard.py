@@ -53,6 +53,9 @@ def page(browser):
     p.on("response",lambda r:errors.append(str(r.status)) if r.status>=400 else None)
     p.goto(url)
     assert not errors,errors
+    complete(p)
+    expect(p.locator(".cards")).to_contain_text("₹18,280")
+    click(p,"Reset")
     expect(p.get_by_role("status")).to_have_text("Ready")
     yield p
     p.close()
@@ -204,3 +207,35 @@ def test_exact_cause(page):
     p.locator("summary").last.click()
     p.locator("details[open] button").last.click()
     expect(p.locator("details")).to_have_count(1,timeout=1500)
+
+
+def test_independent_demos(browser):
+    chrome,url=browser
+    p=chrome.new_page(viewport={"width":1440,"height":960})
+    other=chrome.new_page()
+    try:
+        p.goto(url)
+        other.goto(url)
+        complete(p)
+        complete(other)
+        expect(p.locator(".brief")).to_contain_text("12 committed agreements")
+        expect(p.locator(".brief")).to_contain_text("₹18,280")
+        shot(p,"review")
+        p.get_by_label("Playback speed").select_option("50")
+        click(p,"Run crisis demo")
+        expect(p.locator(".brief")).to_contain_text("80 units restored",timeout=90000)
+        expect(p.locator(".brief")).to_contain_text("₹17,400",timeout=30000)
+        expect(p.locator(".cards")).to_contain_text("₹17,700")
+        shot(p,"review-shock")
+        click(other,"Benchmark")
+        click(other,"Run benchmark")
+        expect(other.locator(".charts")).to_contain_text("₹18,280")
+        click(other,"Overview")
+        expect(other.locator(".cards")).to_contain_text("100%")
+        click(other,"Replay")
+        click(other,"Pause")
+        expect(other.get_by_role("status")).to_have_text("Paused")
+        expect(p.locator(".cards")).to_contain_text("₹17,700")
+    finally:
+        p.close()
+        other.close()

@@ -36,8 +36,22 @@ export class Client {
   private url=''
   private token=''
   private data?:Data
+  close(){
+    if(this.token) void fetch('/api/v1/'+this.url,{method:'DELETE',keepalive:true,
+      headers:{Authorization:'Bearer '+this.token}}).catch(()=>{})
+    this.token=''
+  }
+  async demo(){
+    const {session_token,...snapshot}=await request('simulations/demo','',{})
+    this.close()
+    this.token=session_token
+    this.url='simulations/'+snapshot.state.simulation_id
+    this.data=snapshot as Data
+    return snapshot as Data
+  }
   async open(id:string){
     const initial=await request('simulations','',{scenario_id:id})
+    this.close()
     this.token=initial.session_token
     this.url='simulations/'+initial.simulation_id
     this.data=undefined

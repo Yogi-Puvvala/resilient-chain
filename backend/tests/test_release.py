@@ -138,3 +138,26 @@ def test_dashboard_consistent_cursor():
         assert rest["events"][0]["sequence"]==8 and not rest["has_more"]
         assert rest["next_cursor"]==state["latest_event_sequence"]
     exercise(check)
+
+
+def test_parallel_demos():
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                     base_url="http://localhost") as c:
+            root="/api/v1/simulations"
+            replies=await asyncio.gather(*(c.post(root+"/demo",json={}) for _ in range(10)))
+            data=[r.json() for r in replies]
+            assert len({x["session_token"] for x in data})==10
+            assert len({x["state"]["simulation_id"] for x in data})==10
+            for i,d in enumerate(data):
+                sid=d["state"]["simulation_id"]
+                assert d["metrics"]["simulation_id"]==d["result"]["simulation_id"]==sid
+                assert d["result"]["metrics"]["simulation_id"]==sid
+                assert d["metrics"]["planned_fulfillment_units"]==180
+                url=root+"/"+sid
+                wrong={"Authorization":"Bearer "+data[i-1]["session_token"]}
+                assert (await c.delete(url,headers=wrong)).status_code==401
+                auth={"Authorization":"Bearer "+d["session_token"]}
+                assert (await c.delete(url,headers=auth)).status_code==200
+                assert (await c.get(url,headers=auth)).status_code==404
+    asyncio.run(check())
