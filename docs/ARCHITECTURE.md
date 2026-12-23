@@ -1,37 +1,15 @@
 # Architecture & algorithms (v1.1)
 ## 1. High-level design
-Browser dashboard (React) → FastAPI REST → per-session SimulationEngine (step + ordered events) → autonomous agents / NegotiationEngine → atomic AgreementLedger → RecoveryEngine. Independent CentralizedOptimizer and MetricsEngine read immutable snapshots. Scenario fixtures initialize state; no runtime database required. One worker so in-memory sessions remain consistent.
+Browser dashboard (React) → FastAPI REST → per-session SimulationEngine (step + ordered events) → autonomous agents / NegotiationEngine → atomic AgreementLedger → RecoveryEngine. Independent CentralizedOptimizer and MetricsEngine read immutable snapshots. Scenario fixtures initialize active simulations. Accounts and saved summaries use SQLite locally or PostgreSQL on Render. One worker so in-memory sessions remain consistent.
 
-## 2. Suggested repository layout
-```
-resilientchain/
-  AGENTS.md
-  PROJECT_CONTEXT.md
-  START_HERE.md
-  AI_PROMPTS.md
-  docs/{PRD,ARCHITECTURE,CONTRACTS,TEST_PLAN}.md
-  fixtures/scenarios.json
-  backend/
-    app/
-      main.py
-      domain/{models,enums,schemas}.py
-      agents/{base,supplier,manufacturer,logistics,retailer}.py
-      negotiation/{engine,utility,concession}.py
-      agreements/{ledger,manager,dependencies}.py
-      simulation/{engine,events,sessions,scenarios}.py
-      recovery/{disruptions,replanner}.py
-      evaluation/{optimizer,metrics}.py
-      api/{simulation,benchmark}.py
-    tests/
-    requirements.txt
-  frontend/
-    src/{components,pages,services,types,hooks}/
-    package.json
-  README.md
-  Dockerfile
-  .gitignore
-```
-Consolidate files if helpful. Domain models depend on no web framework. Agents do not import orchestrator or optimizer. Ledger validates only; it does not choose commercial terms. Backend API serializes public DTOs; UI does not compute allocations. Metrics and baseline use readonly snapshots.
+## 2. Repository layout
+
+- `backend/app/` contains the FastAPI service, bargaining policies, planner, ledger, recovery engine, and CBC benchmark.
+- `backend/tests/` and `backend/browser/` cover backend and browser behavior.
+- `frontend/` contains the React dashboard.
+- `fixtures/scenarios.json` defines the demo networks and scenarios.
+
+Domain models depend on no web framework. Agents do not import orchestrator or optimizer. Ledger validates only; it does not choose commercial terms. Backend API serializes public DTOs; UI does not compute allocations. Metrics and baseline use readonly snapshots.
 
 ## 3. Agents and decisions
 Supplier sells material: private cost/reservation, stock; aims at profit and utilization. Manufacturer buys input and transport, sells finished goods: budget, capacity, private cost, reservation, margin. Logistics sells shipments: private cost/minimum rate, capacity, transit duration. Retailer buys landed products: private maximum price and budget, demand, deadline.

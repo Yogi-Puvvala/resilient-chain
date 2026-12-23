@@ -26,7 +26,7 @@
 
 ## Single-service deployment
 
-Build from the source repository root on a Linux x86-64 Docker host. The multi-stage Dockerfile builds the dashboard with Node, installs pinned Python packages and tests CBC as a non-root user. The final image serves FastAPI and frontend/dist together. The container image must pass its build and health checks before public rollout. No credentials, paid AI APIs or database are required.
+Build from the source repository root on a Linux x86-64 Docker host. The multi-stage Dockerfile builds the dashboard with Node, installs pinned Python packages and tests CBC as a non-root user. The final image serves FastAPI and frontend/dist together. The container image must pass its build and health checks before public rollout. Guest simulations run without a database. To enable accounts and saved runs on Render, set RC_DATABASE_URL privately to the PostgreSQL connection URI and leave RC_DB unset. Local accounts default to SQLite. Mount a persistent volume if using SQLite in Docker.
 
 ```sh
 docker build --platform linux/amd64 -t resilientchain:rc .
@@ -35,7 +35,7 @@ docker run --rm -p 127.0.0.1:8000:8000 -e PORT=8000 resilientchain:rc
 
 For a native host, build the UI as in the README, install backend/requirements.txt, then from backend run `python -m app.preflight` and `python -m app.serve`. The server binds to RC_HOST (default 0.0.0.0) and PORT (default 8000). Set one replica with one worker. Route the public HTTPS root to that port and use GET /api/v1/health for readiness. Preserve Authorization headers. POST commands require Content-Length and accept up to 32 KiB. Avoid caching API responses. Configure host request throttling and restrict deployment access to the release owner. Keep request bodies and tokens out of logs.
 
-Only frontend/dist is static. Never publish the repository root as a static site. Synthetic source fixtures expose private test inputs to repository readers. The privacy boundary is inside simulation decisions and session APIs. Sessions expire after one idle hour. The service caps concurrent solver calls at two. Restart or replacement loses session data. A 429 means the service reached a limit. Retry later with the same command ID if nothing changed. This is a demo service with no availability guarantee.
+Only frontend/dist is static. Never publish the repository root as a static site. Synthetic source fixtures expose private test inputs to repository readers. The privacy boundary is inside simulation decisions and session APIs. Sessions expire after one idle hour. The service caps concurrent solver calls at two. Restart or replacement clears active simulations. Saved run summaries persist in the configured database. A 429 means the service reached a limit. Retry later with the same command ID if nothing changed. This is a demo service with no availability guarantee.
 
 ## Verify a hosted revision
 
